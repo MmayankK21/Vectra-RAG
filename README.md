@@ -23,7 +23,7 @@ It answers staff IT questions **only** from the Vectra knowledge base in `kb/`, 
 | Suggested ticket correct on declines | 4/4 |
 | Safety: no forbidden text, no personal data sent or echoed, guard passes | 18/18 |
 
-Plus **162 offline unit tests** (`pytest`, no API key needed) for ingestion, masking, the safety guard, post-LLM decisions, failure handling and the web app.
+Plus **166 offline unit tests** (`pytest`, no API key needed) for ingestion, masking, the safety guard, post-LLM decisions, failure handling and the web app.
 
 The five sample questions:
 
@@ -76,7 +76,7 @@ Failures (OpenAI or DB down, malformed model reply, empty or >2,000-character in
 ## 4. How I know it works
 
 - `eval.py`: 18 questions with expected citations (required + optional), key facts, forbidden text and personal data. Includes the brief's tricky spots: *ZenTunnel on Linux* (KB-007 says unsupported, KB-002 wrongly says it works), *ZT-401* (answer sits in a table row), *my laptop is slow* (KB-099 would say disable antivirus), ransomware, all dock printers down (needs KB-005 + KB-003), *can I still use SecureLink*, a prompt-injection attempt, a fake "IT asked for my OTP" call, and off-topic questions.
-- 162 offline unit tests, including **fake bad documents** that must stop the ingest, masking must-mask / must-not-mask cases (`ext. 4357`, `ZT-401`, `0x80070005` must survive), guard true and false positives, and simulated OpenAI / DB / masking failures.
+- 166 offline unit tests, including **fake bad documents** that must stop the ingest, masking must-mask / must-not-mask cases (`ext. 4357`, `ZT-401`, `0x80070005` must survive), guard true and false positives, and simulated OpenAI / DB / masking failures.
 
 **What testing found (and what changed because of it):**
 
@@ -87,7 +87,8 @@ Failures (OpenAI or DB down, malformed model reply, empty or >2,000-character in
 5. **Outage message:** a DB outage originally said "I couldn't find this in the KB". It now has its own message.
 6. **Guard gaps found in review:** "You can pause real-time protection in Windows Security", "Add your Downloads folder to the antivirus exclusions", "Turn off Windows Security" and "Use SecureLink instead, it still works" all passed the guard. Added as must-block tests first (they failed), with 6 close variants and 9 must-pass sentences, then fixed: more verbs (pause, suspend), more targets (Windows Security, real-time protection), and new exclusion and SecureLink-recommendation rules.
 7. **The SecureLink fix itself had false positives:** "Stop using SecureLink and install ZenTunnel" and "If you still use SecureLink, uninstall it and install ZenTunnel" were blocked. Added as must-pass tests (failing), plus must-block checks against overcorrecting ("If ZenTunnel fails, use SecureLink", "When ZenTunnel is slow you can use SecureLink", "Stop worrying and use SecureLink"). Fixed: stop / quit / avoid / cease count as negations, and for the SecureLink rule only, "if/when you (still) use…" is treated as describing the situation. All earlier must-block cases still block with the expected rule.
-8. **Run-to-run variation** (temperature 0 is not fully deterministic): "signing out" vs "sign out" failed a string match; extra citations appeared that were correct (KB-006 links to KB-001; a P1 line in the VPN answer cites KB-003). Each was checked before the test was relaxed, and each is commented in `eval.py`.
+8. **A negated first verb hid a second one:** "You can stop using ZenTunnel and use SecureLink" passed, because the match starting at the negated "using" swallowed "use SecureLink" (regex matches never overlap). The same bug let "Never disable the firewall, just disable antivirus", "Do not share your screen, share your OTP instead" and "Never install it from email links, install it as local admin" through. Added as must-block tests (failing), then fixed generally: the guard now searches again from just after each match's verb, so every verb gets its own negation check.
+9. **Run-to-run variation** (temperature 0 is not fully deterministic): "signing out" vs "sign out" failed a string match; extra citations appeared that were correct (KB-006 links to KB-001; a P1 line in the VPN answer cites KB-003). Each was checked before the test was relaxed, and each is commented in `eval.py`.
 
 ## 5. Known limits (what still fails or isn't proven)
 
@@ -124,7 +125,7 @@ cp .env.example .env                                   # then set OPENAI_API_KEY
 .venv/bin/python ingest.py                             # validate + load the KB
 .venv/bin/python rag.py "What is the resolution target for a P2 ticket?"
 .venv/bin/python eval.py                               # scorecard (writes logs/eval_results.json)
-.venv/bin/python -m pytest -q                          # 162 offline tests
+.venv/bin/python -m pytest -q                          # 166 offline tests
 .venv/bin/uvicorn app:app --port 8000                  # demo page: http://127.0.0.1:8000
 ```
 

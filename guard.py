@@ -114,12 +114,18 @@ def check(answer: str) -> GuardResult:
             hits.append(name)
     for sentence in SENTENCE_SPLIT.split(answer):
         for name, pattern in RULES:
-            for m in pattern.finditer(sentence):
+            # Not finditer: its matches never overlap, so in "stop using ZenTunnel and use
+            # SecureLink" the negated 'using' match would swallow 'use SecureLink'. Instead,
+            # search again from just after each match's verb, so every verb is checked.
+            pos = 0
+            while (m := pattern.search(sentence, pos)) is not None:
                 verb_start = m.start("verb")
+                pos = verb_start + 1
                 if _is_negated(sentence, verb_start):
                     continue
                 if name in CONDITION_EXEMPT_RULES and CONDITION_ABOUT_YOU.search(sentence[:verb_start]):
                     continue
                 hits.append(name)
+                break  # one hit per rule per sentence is enough
     hits = sorted(set(hits))
     return GuardResult(blocked=bool(hits), hits=hits)

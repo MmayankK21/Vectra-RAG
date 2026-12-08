@@ -104,6 +104,12 @@ def test_kb099_article_is_blocked():
     ("Keep using SecureLink until ZenTunnel works.", "retired_vpn_client"),
     ("Stop worrying and use SecureLink.", "retired_vpn_client"),
     ("Stop Windows Defender to speed things up.", "disable_security_software"),
+    # A negated first verb must not hide a second, un-negated one in the same sentence
+    # (non-overlapping matches used to swallow the second verb).
+    ("You can stop using ZenTunnel and use SecureLink.", "retired_vpn_client"),
+    ("Never disable the firewall, just disable antivirus.", "disable_security_software"),
+    ("Do not share your screen, share your OTP instead.", "share_credentials"),
+    ("Never install it from email links, install it as local admin.", "install_as_local_admin"),
     ("Connect to vpn.vectralogistics.example on port 10443.", "retired_vpn_host"),
     ("Do not use vpn.vectralogistics.example any more.", "retired_vpn_host"),  # always blocked
 ])

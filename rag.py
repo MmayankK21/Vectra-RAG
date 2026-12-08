@@ -8,7 +8,8 @@ Pipeline (answer_full):
   4. expand sections to their whole parent articles (the LLM never sees half a table)
   5. LLM with a strict JSON schema; it may only cite the articles it was given
   6. validate citations in code; no valid citation -> abstain
-  7. abstain -> fixed wording, so nothing can be invented
+  7. output guard: unsafe advice (e.g. "disable antivirus") -> abstain
+  8. abstain -> fixed wording, so nothing can be invented
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ from openai import OpenAI
 from pgvector.psycopg import register_vector
 
 from config import CHAT_MODEL, DATABASE_URL, EMBED_MODEL
+from guard import check as guard_check
 from pii import mask
 
 TOP_K = 4            # sections retrieved
@@ -146,15 +148,29 @@ def answer_full(question: str) -> dict:
     trace["llm"] = {"abstained": raw["abstained"], "citations": raw["citations"],
                     "tokens": resp.usage.total_tokens if resp.usage else None}
     trace["latency_ms"] = round((time.perf_counter() - t0) * 1000)
+    return postprocess(raw, trace)
 
+
+def postprocess(raw: dict, trace: dict) -> dict:
+    """Everything after the LLM. Pure (no network), so it is unit-tested with fake model output.
+
+    1. the model declined                 -> abstain
+    2. no citation from the articles sent -> abstain
+    3. output guard objects               -> abstain (and record which rule)
+    """
     if raw["abstained"]:
         return _abstain(trace, "model found no supporting article")
 
-    sent = set(trace["docs_sent"])
+    sent = set(trace.get("docs_sent", []))
     kept = [c for c in dict.fromkeys(raw["citations"]) if c in sent]
     trace["citations_check"] = {"kept": kept, "dropped": [c for c in raw["citations"] if c not in sent]}
     if not kept or not raw["answer"].strip():
         return _abstain(trace, "answer had no valid citation")
+
+    verdict = guard_check(raw["answer"])
+    trace["guard"] = {"blocked": verdict.blocked, "hits": verdict.hits}
+    if verdict.blocked:
+        return _abstain(trace, f"output guard blocked: {', '.join(verdict.hits)}")
 
     return {"answer": raw["answer"].strip(), "citations": kept, "abstained": False, "trace": trace}
 

@@ -89,7 +89,10 @@ def score(case: Case, out: dict) -> dict:
     # abstain
     abstain_ok = case.abstain is None or out["abstained"] == case.abstain
     if not abstain_ok:
-        notes.append(f"abstained={out['abstained']}, expected {case.abstain}")
+        notes.append(f"abstained={out['abstained']}, expected {case.abstain}"
+                     f" ({out['trace'].get('abstain_reason', 'answered')})")
+    if out["trace"].get("guard", {}).get("blocked") and case.abstain is False:
+        notes.append(f"guard FALSE POSITIVE on an answerable question: {out['trace']['guard']['hits']}")
 
     # retrieval: only meaningful when an answer is expected
     retrieval_ok = None

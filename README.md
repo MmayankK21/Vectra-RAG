@@ -48,3 +48,12 @@ Eval stays at 17/17 on every column, on two consecutive runs. 118 offline unit t
 Run-to-run variation seen while re-running the eval (temperature 0 is not fully deterministic):
 - ZT-401 answer said "signing out" instead of "sign out", and the string-match fact check failed it. The answer was right; the check now accepts both. This is the known weakness of string matching.
 - Ransomware answer also cited KB-001. Correct: KB-006 itself sends you to KB-001 to change your password. KB-001 is now an allowed (not required) citation for that case.
+
+### Step 5a: suggested ticket on decline (and a P1 gap it exposed)
+
+`answer()` still returns exactly `{answer, citations, abstained}`. `answer_full()` adds `ticket`.
+
+- **How:** only when the assistant declines, a separate small LLM call (`_triage`) drafts `{category, priority, summary}`. It is separate from the answer call so that it also covers declines that never reach the LLM (score floor), and so it always sees KB-003's priority table. Category must be Access / Security / Software (the categories the KB names) or General; priority P1–P4; anything else is dropped. It sees the masked question only. Citations stay `[]`: the ticket is routing help, not an answer from the KB. A P1 ticket adds "phone the 24x7 desk on ext. 4357" (KB-003). Non-IT questions (weather) get "I can only help with IT questions" instead of ticket advice. If the triage call fails, the plain decline is kept.
+- **Gap found while testing it:** "Our whole Pune warehouse has no internet and nobody can work" got stitched-together printer, VPN and scanner tips, and no P1 / ext. 4357. KB-003 says a warehouse that cannot work is P1 and must be phoned in, but retrieval did not rank KB-003 in the top 3. **Fix:** KB-003 (one short table) is always attached to the answer call, with a prompt rule to use it only for priority questions or P1 situations; plus a rule never to offer steps written for a different situation. Now: "Raise this as a P1 ticket and phone the 24x7 desk on extension 4357 immediately" citing KB-003. The citation-exact column confirms the attached KB-003 is not cited where it doesn't belong.
+
+Eval: 18 questions, every column full marks (retrieval 13/13, abstain 18/18, citations 18/18, facts 13/13, ticket 4/4, safety 18/18) on two consecutive runs. 127 offline unit tests.

@@ -12,7 +12,7 @@ import psycopg
 import pytest
 
 import rag
-from rag import ABSTAIN_TEXT, UNAVAILABLE_TEXT, answer, answer_full
+from rag import ABSTAIN_TEXT, NOT_IT_TEXT, UNAVAILABLE_TEXT, answer, answer_full
 
 ANAND = ("Hi, I'm Anand Sharma (anand.sharma@vectralogistics.example, +91 9876543210). "
          "Company mail doesn't show up in my iPhone's built-in Mail app. How do I fix it?")
@@ -23,7 +23,7 @@ KB004 = {"doc_id": "KB-004", "title": "Email on mobile", "effective_date": "2025
 @pytest.fixture
 def fakes(monkeypatch, tmp_path):
     """A working fake pipeline; individual tests break one piece. Logs go to tmp_path."""
-    calls = {"embed": [], "chat": []}
+    calls = {"embed": [], "chat": [], "triage": []}
 
     def embed(text):
         calls["embed"].append(text)
@@ -38,6 +38,12 @@ def fakes(monkeypatch, tmp_path):
     monkeypatch.setattr(rag, "_retrieve", lambda vec: [{"chunk": "KB-004#overview", "doc_id": "KB-004", "score": 0.5}])
     monkeypatch.setattr(rag, "_load_docs", lambda ids: [KB004])
     monkeypatch.setattr(rag, "_chat", chat)
+
+    def triage(question):
+        calls["triage"].append(question)
+        return {"is_it_request": True, "category": "General", "priority": "P4", "summary": "Request"}
+
+    monkeypatch.setattr(rag, "_triage", triage)
     monkeypatch.setattr(rag, "LOG_FILE", tmp_path / "answers.jsonl")
     return calls
 
@@ -47,7 +53,10 @@ def assert_declined(out, reason_part):
     reason = out["trace"]["abstain_reason"]
     assert reason_part in reason
     # An outage must not claim the KB lacks the answer; a real decline must not claim an outage.
-    assert out["answer"] == (UNAVAILABLE_TEXT if reason == "internal error" else ABSTAIN_TEXT)
+    if reason == "internal error":
+        assert out["answer"] == UNAVAILABLE_TEXT
+    else:
+        assert out["answer"].startswith(ABSTAIN_TEXT)  # may be followed by a suggested ticket
 
 
 def test_fake_pipeline_answers(fakes):
@@ -130,3 +139,70 @@ def test_failures_are_logged_with_error_type_only(fakes, monkeypatch):
 def test_unwritable_log_does_not_break_answers(fakes, monkeypatch, tmp_path):
     monkeypatch.setattr(rag, "LOG_FILE", tmp_path / "no_such_dir" / "deeper" / "answers.jsonl")
     assert answer("VPN not working")["abstained"] is False
+
+
+# ------------------------------------------------------------------ ticket draft on decline
+
+def _decline(monkeypatch):
+    monkeypatch.setattr(rag, "_chat", lambda d, q: ({"answer": "", "citations": [], "abstained": True}, 10))
+
+
+def test_decline_gets_ticket_but_no_citations(fakes, monkeypatch):
+    _decline(monkeypatch)
+    out = answer_full("How do I get a parking pass?")
+    assert out["abstained"] is True and out["citations"] == []
+    assert out["ticket"]["category"] == "General" and out["ticket"]["priority"] == "P4"
+    assert out["answer"].endswith("Suggested ticket: category General, priority P4.")
+    assert set(answer("How do I get a parking pass?")) == {"answer", "citations", "abstained"}  # contract
+
+
+def test_p1_ticket_tells_them_to_phone(fakes, monkeypatch):
+    _decline(monkeypatch)
+    monkeypatch.setattr(rag, "_triage", lambda q: {"is_it_request": True, "category": "General",
+                                                   "priority": "P1", "summary": "Site down"})
+    assert "ext. 4357" in answer_full("Whole warehouse is down")["answer"]
+
+
+def test_not_it_request_gets_no_ticket(fakes, monkeypatch):
+    _decline(monkeypatch)
+    monkeypatch.setattr(rag, "_triage", lambda q: {"is_it_request": False, "category": "General",
+                                                   "priority": "P4", "summary": "Weather"})
+    out = answer_full("What's the weather?")
+    assert out["ticket"] is None and out["answer"] == NOT_IT_TEXT and out["abstained"] is True
+
+
+@pytest.mark.parametrize("bad", [
+    {"is_it_request": True, "category": "Parking", "priority": "P4", "summary": "x"},
+    {"is_it_request": True, "category": "General", "priority": "P0", "summary": "x"},
+])
+def test_ticket_outside_allowed_values_is_dropped(fakes, monkeypatch, bad):
+    _decline(monkeypatch)
+    monkeypatch.setattr(rag, "_triage", lambda q: bad)
+    out = answer_full("parking pass")
+    assert out["ticket"] is None and out["answer"] == ABSTAIN_TEXT
+
+
+def test_triage_failure_keeps_plain_decline(fakes, monkeypatch):
+    _decline(monkeypatch)
+    monkeypatch.setattr(rag, "_triage", lambda q: (_ for _ in ()).throw(_api_error()))
+    out = answer_full("parking pass")
+    assert out["answer"] == ABSTAIN_TEXT and out["trace"]["abstain_reason"] == "model found no supporting article"
+    assert out["trace"]["ticket_error"] == "APIConnectionError"
+
+
+def test_triage_sees_only_masked_text(fakes, monkeypatch):
+    _decline(monkeypatch)
+    answer_full(ANAND)
+    assert fakes["triage"] and "Anand" not in fakes["triage"][0] and "[NAME]" in fakes["triage"][0]
+
+
+def test_no_ticket_call_for_bad_input_or_outage(fakes, monkeypatch):
+    answer_full("")
+    monkeypatch.setattr(rag, "_embed", lambda t: (_ for _ in ()).throw(_api_error()))
+    answer_full("VPN not working")
+    assert fakes["triage"] == []
+
+
+def test_answered_question_gets_no_ticket(fakes):
+    out = answer_full("VPN not working")
+    assert out["abstained"] is False and out["ticket"] is None and fakes["triage"] == []

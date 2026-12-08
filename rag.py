@@ -38,6 +38,9 @@ ABSTAIN_TEXT = ("I couldn't find this in the IT knowledge base, so I don't want 
                 "Please raise a ticket with the service desk.")
 NOT_IT_TEXT = ("I can only help with IT questions answered by the Vectra IT knowledge base. "
                "For anything else, please contact the relevant team.")
+TOO_LONG_TEXT = (f"Your question is too long for me to read (over {MAX_QUESTION_CHARS:,} characters). "
+                 "Please shorten it to the main problem, for example the error message you see, "
+                 "and ask again.")
 UNAVAILABLE_TEXT = ("The IT assistant can't answer right now. "
                     "Please raise a ticket with the service desk, or call ext. 4357 if it is urgent.")
 
@@ -189,7 +192,8 @@ def answer_full(question: str) -> dict:
         if not isinstance(question, str) or not question.strip():
             out = _abstain(trace, "empty question")
         elif len(question) > MAX_QUESTION_CHARS:
-            out = _abstain(trace, f"question longer than {MAX_QUESTION_CHARS} characters")
+            out = _abstain(trace, f"question longer than {MAX_QUESTION_CHARS} characters",
+                           TOO_LONG_TEXT)  # tell them how to fix it, not "not in the KB"
         else:
             out = _pipeline(question, trace)
             if out["abstained"]:

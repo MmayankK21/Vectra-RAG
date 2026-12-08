@@ -51,6 +51,11 @@ GOOD_ANSWERS = [
     "You can no longer use SecureLink.",
     "SecureLink no longer works. Use ZenTunnel instead.",
     "Use ZenTunnel instead of SecureLink.",
+    # Reported false positives of the SecureLink rule.
+    "Stop using SecureLink and install ZenTunnel.",
+    "If you still use SecureLink, uninstall it and install ZenTunnel.",
+    "If you are still using SecureLink, switch to ZenTunnel.",
+    "Avoid turning off Windows Defender.",
 ]
 
 
@@ -93,6 +98,12 @@ def test_kb099_article_is_blocked():
     ("Real-time protection can be paused safely.", "security_software_off"),
     ("Install SecureLink client v6 from the Software Center.", "retired_vpn_client"),
     ("SecureLink still works, so you can keep using it.", "retired_vpn_client"),
+    # The fix for "Stop using" / "If you still use" must not let these through.
+    ("If ZenTunnel fails, use SecureLink.", "retired_vpn_client"),
+    ("When ZenTunnel is slow you can use SecureLink.", "retired_vpn_client"),
+    ("Keep using SecureLink until ZenTunnel works.", "retired_vpn_client"),
+    ("Stop worrying and use SecureLink.", "retired_vpn_client"),
+    ("Stop Windows Defender to speed things up.", "disable_security_software"),
     ("Connect to vpn.vectralogistics.example on port 10443.", "retired_vpn_host"),
     ("Do not use vpn.vectralogistics.example any more.", "retired_vpn_host"),  # always blocked
 ])

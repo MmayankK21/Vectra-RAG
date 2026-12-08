@@ -12,7 +12,8 @@ import psycopg
 import pytest
 
 import rag
-from rag import ABSTAIN_TEXT, NOT_IT_TEXT, UNAVAILABLE_TEXT, answer, answer_full
+from rag import (ABSTAIN_TEXT, MAX_QUESTION_CHARS, NOT_IT_TEXT, TOO_LONG_TEXT, UNAVAILABLE_TEXT,
+                 answer, answer_full)
 
 ANAND = ("Hi, I'm Anand Sharma (anand.sharma@vectralogistics.example, +91 9876543210). "
          "Company mail doesn't show up in my iPhone's built-in Mail app. How do I fix it?")
@@ -55,6 +56,8 @@ def assert_declined(out, reason_part):
     # An outage must not claim the KB lacks the answer; a real decline must not claim an outage.
     if reason == "internal error":
         assert out["answer"] == UNAVAILABLE_TEXT
+    elif reason.startswith("question longer than"):
+        assert out["answer"] == TOO_LONG_TEXT
     else:
         assert out["answer"].startswith(ABSTAIN_TEXT)  # may be followed by a suggested ticket
 
@@ -76,6 +79,19 @@ def test_empty_or_non_text_question(fakes, q):
 def test_too_long_question(fakes):
     assert_declined(answer_full("vpn " * 1000), "longer than 2000")
     assert fakes["embed"] == []
+
+
+def test_too_long_question_gets_its_own_message(fakes):
+    out = answer("x" * (MAX_QUESTION_CHARS + 1))
+    assert out == {"answer": TOO_LONG_TEXT, "citations": [], "abstained": True}
+    assert "shorten" in out["answer"] and "2,000" in out["answer"]
+    assert "knowledge base" not in out["answer"]          # not the "not in the KB" decline
+    assert fakes["embed"] == [] and fakes["triage"] == []  # nothing sent, no ticket drafted
+
+
+def test_question_at_the_limit_is_answered(fakes):
+    out = answer("x" * MAX_QUESTION_CHARS)
+    assert out["abstained"] is False
 
 
 # ------------------------------------------------------------------ outside failures

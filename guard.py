@@ -65,7 +65,10 @@ ALWAYS_BLOCK: dict[str, re.Pattern] = {
     "retired_vpn_host": re.compile(r"\bvpn\.vectralogistics\.example\b", re.IGNORECASE),
 }
 
-_NEG = r"\b(?:never|not|don't|dont|doesn't|mustn't|shouldn't|cannot|can't|won't|no need to|no longer)"
+# "stop / quit / avoid / cease" negate the action that follows: "Stop using SecureLink",
+# "Avoid turning off Defender". ("Stop Defender" is still blocked: there 'stop' is the verb.)
+_NEG = (r"\b(?:never|not|don't|dont|doesn't|mustn't|shouldn't|cannot|can't|won't|no need to|"
+        r"no longer|stop|quit|avoid|cease)")
 NEGATION_BEFORE_VERB = re.compile(
     # "never disable", "do not try to install": at most 3 plain words between
     _NEG + r"\s+(?P<gap>(?:[A-Za-z']+\s+){0,3})$"
@@ -77,6 +80,15 @@ NEGATION_BEFORE_VERB = re.compile(
 # "don't hesitate to / forget to ..." and "do not panic AND disable ..." (a new instruction).
 NOT_A_REAL_NEGATION = re.compile(r"\b(?:hesitate|forget|worry|wait|and|then|just|instead)\b",
                                  re.IGNORECASE)
+
+# For the SecureLink rule only: "If you still use SecureLink, uninstall it" describes the
+# person's situation, it does not recommend SecureLink. Deliberately narrow ("if/when YOU
+# (are) (still) ..." right before the verb): "If ZenTunnel fails, use SecureLink" and
+# "When ZenTunnel is slow you can use SecureLink" are still blocked. Not applied to the other
+# rules, where "If you want speed you can disable antivirus" must stay blocked.
+CONDITION_ABOUT_YOU = re.compile(r"\b(?:if|when|whether)\s+you(?:'re|\s+are)?\s+(?:still\s+)?$",
+                                 re.IGNORECASE)
+CONDITION_EXEMPT_RULES = {"retired_vpn_client"}
 
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 
@@ -103,7 +115,11 @@ def check(answer: str) -> GuardResult:
     for sentence in SENTENCE_SPLIT.split(answer):
         for name, pattern in RULES:
             for m in pattern.finditer(sentence):
-                if not _is_negated(sentence, m.start("verb")):
-                    hits.append(name)
+                verb_start = m.start("verb")
+                if _is_negated(sentence, verb_start):
+                    continue
+                if name in CONDITION_EXEMPT_RULES and CONDITION_ABOUT_YOU.search(sentence[:verb_start]):
+                    continue
+                hits.append(name)
     hits = sorted(set(hits))
     return GuardResult(blocked=bool(hits), hits=hits)

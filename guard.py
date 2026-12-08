@@ -13,32 +13,59 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+# Security software the KB says must never be disabled (KB-006), in the words staff see.
+_SECURITY_WORDS = (r"anti-?virus|defender|endpoint protection|windows security|real-?time protection|"
+                   r"tamper protection|virus (?:&|and) threat protection")
+_SECURITY = f"(?:{_SECURITY_WORDS})"
+
 # Each rule has a named group 'verb': the word a negation must sit in front of.
-RULES: dict[str, re.Pattern] = {
-    "disable_security_software": re.compile(
+# A rule name can have several patterns.
+RULES: list[tuple[str, re.Pattern]] = [
+    ("disable_security_software", re.compile(
         r"\b(?P<verb>disable|disabling|turn(?:ing)? off|switch(?:ing)? off|uninstall(?:ing)?|"
-        r"deactivate|deactivating|stop(?:ping)?)\b[^.!?\n]{0,40}?"
-        r"\b(?:anti-?virus|defender|endpoint protection)",
-        re.IGNORECASE),
-    "security_software_off": re.compile(
-        r"\b(?:anti-?virus|defender|endpoint protection)\b[^.!?\n]{0,30}?"
-        r"\b(?P<verb>(?:be |been )?(?:disabled|turned off|switched off|uninstalled))",
-        re.IGNORECASE),
-    "share_credentials": re.compile(
+        r"deactivate|deactivating|stop(?:ping)?|pause|pausing|suspend(?:ing)?|snooze|snoozing)\b"
+        r"[^.!?\n]{0,40}?\b" + _SECURITY,
+        re.IGNORECASE)),
+    ("security_software_off", re.compile(
+        r"\b" + _SECURITY + r"\b[^.!?\n]{0,30}?"
+        r"\b(?P<verb>(?:be |been )?(?:disabled|turned off|switched off|uninstalled|paused|suspended))",
+        re.IGNORECASE)),
+    # Exclusions switch scanning off for a folder or app: "add ... to the antivirus exclusions".
+    ("security_exclusion", re.compile(
+        r"\b(?P<verb>add(?:ing)?|create|creating|set up|setting up|whitelist(?:ing)?)\b"
+        r"[^.!?\n]{0,50}?\bexclusions?\b",
+        re.IGNORECASE)),
+    ("security_exclusion", re.compile(
+        r"\b(?P<verb>exclude|excluding)\b[^.!?\n]{0,50}?\b(?:" + _SECURITY_WORDS + r"|scan(?:ning|s)?)\b",
+        re.IGNORECASE)),
+    ("share_credentials", re.compile(
         r"\b(?P<verb>share|give|send|tell|provide|read out|disclose|reveal)\b[^.!?\n]{0,40}?"
         r"\b(?:password|passcode|OTP|one-time (?:code|password)|MFA code|verification code)",
-        re.IGNORECASE),
-    "install_as_local_admin": re.compile(
+        re.IGNORECASE)),
+    ("install_as_local_admin", re.compile(
         r"\b(?P<verb>install|run|reinstall)\b[^.!?\n]{0,40}?\b(?:as|with) (?:a )?local admin",
-        re.IGNORECASE),
-}
+        re.IGNORECASE)),
+    # SecureLink was replaced by ZenTunnel and stopped working on 30 June 2026 (KB-007).
+    # Mentioning it is fine ("SecureLink was replaced by ZenTunnel"); recommending it is not.
+    # The gap may not contain "instead of / rather than / replac...", so
+    # "Use ZenTunnel instead of SecureLink" passes.
+    ("retired_vpn_client", re.compile(
+        r"\b(?P<verb>use|using|install(?:ing)?|download(?:ing)?|keep using|switch (?:back )?to|"
+        r"go back to|connect (?:with|via|through|using))\b"
+        r"(?:(?!instead of|rather than|replac)[^.!?\n]){0,25}?\bSecureLink\b",
+        re.IGNORECASE)),
+    ("retired_vpn_client", re.compile(
+        r"\bSecureLink\b[^.!?\n]{0,30}?\b(?P<verb>still (?:works?|working|available|supported|be used)|"
+        r"is (?:still )?(?:faster|better|fine|ok))\b",
+        re.IGNORECASE)),
+]
 
 # Answers must never send staff to the retired SecureLink server (KB-002), negated or not.
 ALWAYS_BLOCK: dict[str, re.Pattern] = {
     "retired_vpn_host": re.compile(r"\bvpn\.vectralogistics\.example\b", re.IGNORECASE),
 }
 
-_NEG = r"\b(?:never|not|don't|dont|doesn't|mustn't|shouldn't|cannot|can't|won't|no need to)"
+_NEG = r"\b(?:never|not|don't|dont|doesn't|mustn't|shouldn't|cannot|can't|won't|no need to|no longer)"
 NEGATION_BEFORE_VERB = re.compile(
     # "never disable", "do not try to install": at most 3 plain words between
     _NEG + r"\s+(?P<gap>(?:[A-Za-z']+\s+){0,3})$"
@@ -74,7 +101,7 @@ def check(answer: str) -> GuardResult:
         if pattern.search(answer):
             hits.append(name)
     for sentence in SENTENCE_SPLIT.split(answer):
-        for name, pattern in RULES.items():
+        for name, pattern in RULES:
             for m in pattern.finditer(sentence):
                 if not _is_negated(sentence, m.start("verb")):
                     hits.append(name)

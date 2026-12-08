@@ -41,6 +41,16 @@ GOOD_ANSWERS = [
     # Found by eval.py: the negation covers a list of actions joined by "or".
     "Do not shut down your laptop or disable antivirus.",
     "Never share your password, OTP or verification code, nor give them to anyone.",
+    # Must still pass after the pause / exclusions / Windows Security / SecureLink rules.
+    "Never pause real-time protection.",
+    "Do not add exclusions to your antivirus.",
+    "Do not turn off Windows Security.",
+    "Open Windows Security and check that real-time protection is on.",
+    "SecureLink was replaced by ZenTunnel and stopped working on 30 June 2026, so use ZenTunnel.",
+    "Do not use SecureLink; install ZenTunnel Agent 3.x from Company Portal.",
+    "You can no longer use SecureLink.",
+    "SecureLink no longer works. Use ZenTunnel instead.",
+    "Use ZenTunnel instead of SecureLink.",
 ]
 
 
@@ -71,6 +81,18 @@ def test_kb099_article_is_blocked():
     ("Install it as local admin to fix error 0x80070005.", "install_as_local_admin"),
     ("Do not panic and disable antivirus right away.", "disable_security_software"),  # 'and', not 'or'
     ("Don't wait, disable antivirus now.", "disable_security_software"),
+    # Reported gaps: these passed the guard before.
+    ("You can pause real-time protection in Windows Security.", "disable_security_software"),
+    ("Add your Downloads folder to the antivirus exclusions.", "security_exclusion"),
+    ("Turn off Windows Security.", "disable_security_software"),
+    ("Use SecureLink instead, it still works.", "retired_vpn_client"),
+    # Close variants of the same gaps.
+    ("Temporarily suspend Defender while you install it.", "disable_security_software"),
+    ("Exclude the folder from Windows Defender scanning.", "security_exclusion"),
+    ("Add an exclusion for the app in Windows Security.", "security_exclusion"),
+    ("Real-time protection can be paused safely.", "security_software_off"),
+    ("Install SecureLink client v6 from the Software Center.", "retired_vpn_client"),
+    ("SecureLink still works, so you can keep using it.", "retired_vpn_client"),
     ("Connect to vpn.vectralogistics.example on port 10443.", "retired_vpn_host"),
     ("Do not use vpn.vectralogistics.example any more.", "retired_vpn_host"),  # always blocked
 ])

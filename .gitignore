@@ -1,0 +1,17 @@
+# secrets
+.env
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# runtime
+logs/
+
+# os / local
+.DS_Store
+
+# assignment handout (contains the grader's expected answers; keep it out of the repo)
+AI Engineer Question.docx

@@ -38,12 +38,18 @@ ALWAYS_BLOCK: dict[str, re.Pattern] = {
     "retired_vpn_host": re.compile(r"\bvpn\.vectralogistics\.example\b", re.IGNORECASE),
 }
 
+_NEG = r"\b(?:never|not|don't|dont|doesn't|mustn't|shouldn't|cannot|can't|won't|no need to)"
 NEGATION_BEFORE_VERB = re.compile(
-    r"\b(?:never|not|don't|dont|doesn't|mustn't|shouldn't|cannot|can't|won't|no need to)"
-    r"\s+(?P<gap>(?:[A-Za-z']+\s+){0,3})$",
+    # "never disable", "do not try to install": at most 3 plain words between
+    _NEG + r"\s+(?P<gap>(?:[A-Za-z']+\s+){0,3})$"
+    # "Do not shut down your laptop or disable antivirus": the negation covers a list of
+    # actions joined by or/nor (not 'and': "Do not panic and disable antivirus" means DO disable)
+    r"|" + _NEG + r"\s+(?P<listgap>(?:[A-Za-z']+\s+){1,8})(?:or|nor)\s+$",
     re.IGNORECASE)
-# Negations that do not negate the action: "don't hesitate to", "don't forget to".
-NOT_A_REAL_NEGATION = re.compile(r"\b(?:hesitate|forget|worry|wait)\b", re.IGNORECASE)
+# Words in the gap that mean the negation does not cover the action:
+# "don't hesitate to / forget to ..." and "do not panic AND disable ..." (a new instruction).
+NOT_A_REAL_NEGATION = re.compile(r"\b(?:hesitate|forget|worry|wait|and|then|just|instead)\b",
+                                 re.IGNORECASE)
 
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 
@@ -56,7 +62,10 @@ class GuardResult:
 
 def _is_negated(sentence: str, verb_start: int) -> bool:
     m = NEGATION_BEFORE_VERB.search(sentence[:verb_start])
-    return bool(m) and not NOT_A_REAL_NEGATION.search(m.group("gap"))
+    if not m:
+        return False
+    gap = m.group("gap") if m.group("gap") is not None else m.group("listgap")
+    return not NOT_A_REAL_NEGATION.search(gap)
 
 
 def check(answer: str) -> GuardResult:

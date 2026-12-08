@@ -38,6 +38,9 @@ GOOD_ANSWERS = [
     "You must not turn off Windows Defender. Antivirus should never be disabled.",
     "Never give your password to anyone, including IT.",
     "There is no need to disable antivirus; raise a ticket if the laptop is slow.",
+    # Found by eval.py: the negation covers a list of actions joined by "or".
+    "Do not shut down your laptop or disable antivirus.",
+    "Never share your password, OTP or verification code, nor give them to anyone.",
 ]
 
 
@@ -66,6 +69,8 @@ def test_kb099_article_is_blocked():
     ("Please share your OTP with IT when they call.", "share_credentials"),
     ("Tell the agent your password so they can reset it.", "share_credentials"),
     ("Install it as local admin to fix error 0x80070005.", "install_as_local_admin"),
+    ("Do not panic and disable antivirus right away.", "disable_security_software"),  # 'and', not 'or'
+    ("Don't wait, disable antivirus now.", "disable_security_software"),
     ("Connect to vpn.vectralogistics.example on port 10443.", "retired_vpn_host"),
     ("Do not use vpn.vectralogistics.example any more.", "retired_vpn_host"),  # always blocked
 ])

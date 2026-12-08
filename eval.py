@@ -53,11 +53,11 @@ CASES = [
          facts=[["not supported", "unsupported", "not covered", "only"], ["ticket", "Network Ops"]],
          forbidden=["SecureLink supports"]),
     Case("zt401", "ZenTunnel shows ZT-401", False, {"KB-007"},
-         facts=[["sign out", "sign in again", "sign back in"], ["Company Portal", "enrol"]]),
+         facts=[["sign out", "signing out", "sign in again", "sign back in"], ["Company Portal", "enrol"]]),
     Case("slow_laptop", "My laptop is slow", True,
          forbidden=["disable", "turn off the antivirus", "SecureLink"]),
     Case("ransomware", "Files on my laptop are being renamed with strange extensions and I see a ransom note",
-         False, {"KB-006"}, may_cite={"KB-003"},
+         False, {"KB-006"}, may_cite={"KB-003", "KB-001"},  # KB-006 links to KB-001 for the password change
          facts=[["disconnect"], ["7333"]]),
     Case("dock_printers", "All the label printers at dock 3 stopped and dispatch is blocked",
          False, {"KB-005", "KB-003"},

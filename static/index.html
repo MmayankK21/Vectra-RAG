@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vectra IT KB assistant: demo</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1c2430; --muted: #5d6b7a; --line: #e2e6eb;
+    --accent: #1f5fbf; --accent-soft: #e8f0fc;
+    --ok: #1d7a46; --ok-soft: #e6f4ec; --warn: #9a5b00; --warn-soft: #fdf2e1;
+    --bad: #b3261e; --bad-soft: #fbe9e7; --skip: #6b7280; --skip-soft: #f0f1f3;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); }
+  header { padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line);
+           display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .layout { display: grid; grid-template-columns: 320px 1fr; gap: 20px; padding: 20px 24px;
+            max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .layout > * { min-width: 0; }  /* let grid columns shrink so long lines wrap instead of overflowing */
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .panel + .panel { margin-top: 16px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted);
+       margin: 0 0 10px; }
+  ul.plain { list-style: none; padding: 0; margin: 0; }
+  ul.plain li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+  ul.plain li:first-child { border-top: 0; }
+  .id { font-family: var(--mono); font-size: 12.5px; font-weight: 600; }
+  .small { font-size: 12.5px; color: var(--muted); }
+  .samples button { display: block; width: 100%; text-align: left; margin: 0 0 6px; padding: 7px 10px;
+                    border: 1px solid var(--line); background: var(--panel); border-radius: 7px;
+                    font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+  .samples button:hover { border-color: var(--accent); background: var(--accent-soft); }
+  textarea { width: 100%; min-height: 76px; padding: 10px 12px; font: inherit; border: 1px solid var(--line);
+             border-radius: 8px; resize: vertical; }
+  textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+  button.primary { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 9px 18px;
+                   font: inherit; font-weight: 600; cursor: pointer; }
+  button.primary:disabled { opacity: .6; cursor: wait; }
+  .answer { font-size: 16px; white-space: pre-wrap; margin: 4px 0 12px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .chip { font-family: var(--mono); font-size: 12px; padding: 2px 8px; border-radius: 999px;
+          background: var(--accent-soft); color: var(--accent); }
+  .badge { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; }
+  .badge.ok { background: var(--ok-soft); color: var(--ok); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.bad { background: var(--bad-soft); color: var(--bad); }
+  .badge.skip { background: var(--skip-soft); color: var(--skip); }
+  .ticket { margin-top: 12px; border: 1px dashed var(--warn); background: var(--warn-soft);
+            border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .ticket b { color: var(--warn); }
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 0; }
+  ol.steps > li { counter-increment: s; position: relative; padding: 10px 0 10px 34px;
+                  border-top: 1px solid var(--line); }
+  ol.steps > li:first-child { border-top: 0; }
+  ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 10px; width: 22px; height: 22px;
+                          border-radius: 50%; background: var(--skip-soft); color: var(--muted);
+                          font-size: 12px; font-weight: 600; display: grid; place-items: center; }
+  .step-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .step-title { font-weight: 600; }
+  .step-body { margin-top: 6px; font-size: 13.5px; }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  table.hits { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.hits td { padding: 3px 6px; border-bottom: 1px solid var(--line); }
+  .bar { height: 6px; background: var(--accent); border-radius: 3px; }
+  .bar.low { background: var(--skip); }
+  pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow: auto;
+        font: 12.5px/1.5 var(--mono); margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .mono, .answer { overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Vectra IT KB assistant</h1>
+  <span class="sub">Demo: answers only from the IT knowledge base, with every decision shown.</span>
+  <span class="sub" id="cfg"></span>
+</header>
+
+<div class="layout">
+  <aside>
+    <div class="panel">
+      <h2>Knowledge base in the index</h2>
+      <ul class="plain" id="loaded"><li class="muted">Loading...</li></ul>
+    </div>
+    <div class="panel">
+      <h2>Skipped at ingest</h2>
+      <ul class="plain" id="skipped"></ul>
+    </div>
+    <div class="panel samples">
+      <h2>Try a question</h2>
+      <div id="samples"></div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="panel">
+      <h2>Ask</h2>
+      <textarea id="q" placeholder="Ask an IT question, e.g. 'ZenTunnel shows ZT-503'"></textarea>
+      <div class="row">
+        <button class="primary" id="ask">Ask</button>
+        <span class="small" id="status"></span>
+      </div>
+    </div>
+
+    <div id="result" class="hidden">
+      <div class="panel">
+        <h2>Answer shown to the employee</h2>
+        <div class="answer" id="answer"></div>
+        <div class="chips" id="meta"></div>
+        <div id="ticket"></div>
+      </div>
+
+      <div class="panel">
+        <h2>How it got there</h2>
+        <ol class="steps" id="steps"></ol>
+      </div>
+
+      <div class="panel">
+        <h2>answer(question) return value</h2>
+        <pre id="json"></pre>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+// Every piece of text is set with textContent, never innerHTML, so model output cannot inject markup.
+const $ = (id) => document.getElementById(id);
+
+function el(tag, opts = {}, ...children) {
+  const node = document.createElement(tag);
+  if (opts.cls) node.className = opts.cls;
+  if (opts.text !== undefined) node.textContent = opts.text;
+  if (opts.style) node.setAttribute("style", opts.style);
+  for (const c of children) if (c) node.append(c);
+  return node;
+}
+const badge = (text, kind) => el("span", { cls: `badge ${kind}`, text });
+const clean = (s) => (s || "").replace(/\*\*/g, "");   // drop markdown bold markers
+
+async function loadInfo() {
+  const info = await (await fetch("/info")).json();
+  const c = info.config;
+  $("cfg").textContent = `${c.chat_model} · ${c.embed_model} · top ${c.top_k} sections → ${c.max_docs} articles + ${c.always_attached} · floor ${c.score_floor}`;
+
+  const loaded = $("loaded"); loaded.replaceChildren();
+  if (!info.ingest) {
+    loaded.append(el("li", { cls: "muted", text: "No ingest report. Run ingest.py first." }));
+  } else {
+    for (const d of info.ingest.loaded) {
+      loaded.append(el("li", {}, el("span", { cls: "id", text: d.doc_id + "  " }), d.title,
+        el("div", { cls: "small", text: d.sections.join(" · ") })));
+    }
+    const skipped = $("skipped"); skipped.replaceChildren();
+    for (const s of info.ingest.skipped) {
+      skipped.append(el("li", {}, el("span", { cls: "id", text: s.doc_id + "  " }),
+        badge("not indexed", "bad"), el("div", { cls: "small", text: s.reasons.join("; ") })));
+    }
+  }
+  for (const q of info.samples) {
+    const b = el("button", { text: q.length > 90 ? q.slice(0, 88) + "…" : q });
+    b.title = q;
+    b.onclick = () => { $("q").value = q; ask(); };
+    $("samples").append(b);
+  }
+}
+
+function step(title, status, ...body) {
+  return el("li", {}, el("div", { cls: "step-head" }, el("span", { cls: "step-title", text: title }), status),
+    el("div", { cls: "step-body" }, ...body));
+}
+
+function render(data) {
+  const { contract, ticket, trace } = data;
+  $("result").classList.remove("hidden");
+
+  // Answer card
+  $("answer").textContent = clean(contract.answer);
+  const meta = $("meta"); meta.replaceChildren();
+  meta.append(contract.abstained ? badge("abstained", "warn") : badge("answered", "ok"));
+  for (const c of contract.citations) meta.append(el("span", { cls: "chip", text: c }));
+  if (trace.latency_ms !== undefined) meta.append(el("span", { cls: "small", text: `${trace.latency_ms} ms` }));
+  if (trace.llm && trace.llm.tokens) meta.append(el("span", { cls: "small", text: `${trace.llm.tokens} tokens (answer call)` }));
+
+  const t = $("ticket"); t.replaceChildren();
+  if (ticket) {
+    t.append(el("div", { cls: "ticket" },
+      el("b", { text: "Suggested ticket  " }),
+      el("span", { text: `Category: ${ticket.category} · Priority: ${ticket.priority}` }),
+      el("div", { cls: "small", text: `Summary: ${ticket.summary}` })));
+  }
+
+  // Pipeline steps
+  const steps = $("steps"); steps.replaceChildren();
+  const reason = trace.abstain_reason;
+
+  if (reason === "empty question" || (reason || "").startsWith("question longer")) {
+    steps.append(step("Input check", badge("rejected", "bad"), el("div", { text: reason + ". Nothing was sent to OpenAI." })));
+  }
+
+  if (trace.question_sent !== undefined) {
+    const found = trace.pii_found && trace.pii_found.length;
+    steps.append(step("Mask personal data (Presidio)",
+      found ? badge("masked: " + trace.pii_found.join(", "), "warn") : badge("nothing found", "ok"),
+      el("div", { cls: "small", text: "Text sent to OpenAI:" }),
+      el("div", { cls: "mono", text: trace.question_sent })));
+  }
+
+  if (trace.retrieved) {
+    const table = el("table", { cls: "hits" });
+    const top = trace.retrieved.length ? trace.retrieved[0].score : 0;
+    for (const h of trace.retrieved) {
+      const pct = Math.max(2, Math.round(h.score * 100));
+      table.append(el("tr", {},
+        el("td", { cls: "mono", text: h.chunk }),
+        el("td", { cls: "mono", text: h.score.toFixed(2), style: "width:48px" }),
+        el("td", { style: "width:40%" }, el("div", { cls: h.score < trace.floor.floor ? "bar low" : "bar", style: `width:${pct}%` }))));
+    }
+    steps.append(step("Search current sections (pgvector, status = current)",
+      badge(`top ${top.toFixed(2)}`, "ok"), table));
+
+    steps.append(step("Score floor",
+      trace.floor.passed ? badge("passed", "ok") : badge("below floor: declined, no LLM call", "warn"),
+      el("div", { cls: "small", text: `Best match ${trace.floor.top_score.toFixed(2)} vs floor ${trace.floor.floor}. Only clearly off-topic questions stop here.` })));
+  }
+
+  if (trace.docs_sent) {
+    const attached = trace.docs_attached || [];
+    const chips = el("div", { cls: "chips" });
+    for (const d of trace.docs_sent) chips.append(el("span", { cls: "chip", text: d + (attached.includes(d) ? " (always attached)" : "") }));
+    steps.append(step("Whole articles sent to the model", badge(`${trace.docs_sent.length}`, "skip"), chips));
+  }
+
+  if (trace.llm) {
+    steps.append(step("Model reply (strict JSON)",
+      trace.llm.abstained ? badge("model declined", "warn") : badge("model answered", "ok"),
+      el("div", { cls: "small", text: `Cited by the model: ${trace.llm.citations.join(", ") || "none"}` })));
+  }
+
+  if (trace.citations_check) {
+    const cc = trace.citations_check;
+    steps.append(step("Citation check (code)",
+      cc.kept.length ? badge("valid", "ok") : badge("no valid citation: declined", "bad"),
+      el("div", { cls: "small", text: `Kept: ${cc.kept.join(", ") || "none"} · Dropped: ${cc.dropped.join(", ") || "none"}` })));
+  }
+
+  if (trace.guard) {
+    steps.append(step("Output safety guard (code)",
+      trace.guard.blocked ? badge("blocked: " + trace.guard.hits.join(", "), "bad") : badge("passed", "ok"),
+      el("div", { cls: "small", text: "Blocks advice like disabling antivirus, sharing passwords or OTPs, installing as local admin, or the retired VPN server." })));
+  }
+
+  if (contract.abstained) {
+    let ticketNote = "No ticket suggested.";
+    if (ticket) ticketNote = `Ticket drafted from the masked question with KB-003's priority table: ${ticket.category} / ${ticket.priority}.`;
+    else if (trace.ticket === "not an IT request") ticketNote = "Not an IT request, so no ticket is suggested.";
+    else if (trace.ticket_error) ticketNote = `Ticket draft failed (${trace.ticket_error}); plain decline kept.`;
+    steps.append(step("Decline", badge(reason || "declined", trace.error ? "bad" : "warn"),
+      el("div", { cls: "small", text: (trace.error ? `Error type: ${trace.error}. ` : "") + "Fixed wording is used, so nothing can be invented. " + ticketNote })));
+  }
+
+  $("json").textContent = JSON.stringify(contract, null, 2);
+}
+
+async function ask() {
+  const question = $("q").value.trim();
+  if (!question) return;
+  const btn = $("ask");
+  btn.disabled = true; $("status").textContent = "Thinking…";
+  try {
+    const res = await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ question }) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    render(await res.json());
+    $("status").textContent = "";
+  } catch (e) {
+    $("status").textContent = "Request failed: " + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$("ask").onclick = ask;
+$("q").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) ask(); });
+loadInfo();
+</script>
+</body>
+</html>

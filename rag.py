@@ -1,6 +1,7 @@
 """answer(question) -> {"answer", "citations", "abstained"}, answered only from the KB.
 
 Pipeline (answer_full):
+  0. mask personal data (Presidio); only the masked text goes to OpenAI or the trace
   1. embed the question
   2. retrieve the top-k sections, current articles only
   3. score floor: if even the best section is clearly off-topic, abstain without calling the LLM
@@ -21,6 +22,7 @@ from openai import OpenAI
 from pgvector.psycopg import register_vector
 
 from config import CHAT_MODEL, DATABASE_URL, EMBED_MODEL
+from pii import mask
 
 TOP_K = 4            # sections retrieved
 MAX_DOCS = 3         # whole articles sent to the LLM
@@ -112,7 +114,9 @@ def _abstain(trace: dict, reason: str) -> dict:
 def answer_full(question: str) -> dict:
     """The contract fields plus a 'trace' of every decision (used by eval.py and the web page)."""
     t0 = time.perf_counter()
-    trace: dict = {"question_sent": question}
+    masked, pii_found = mask(question)
+    question = masked  # from here on, the raw question is never used
+    trace: dict = {"question_sent": masked, "pii_found": pii_found}
 
     with psycopg.connect(DATABASE_URL) as conn:
         register_vector(conn)
